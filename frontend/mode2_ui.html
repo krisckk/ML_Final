@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mode 2 - Interactive Speaker & Audio Analysis</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 960px;
+      margin: 20px auto;
+      padding: 0 16px;
+      background: #111827;
+      color: #e5e7eb;
+    }
+
+    h1, h2 {
+      color: #f9fafb;
+    }
+
+    .card {
+      background: #1f2937;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      border: 1px solid #374151;
+    }
+
+    label {
+      display: block;
+      margin-top: 10px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="file"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #4b5563;
+      background: #111827;
+      color: #e5e7eb;
+      box-sizing: border-box;
+    }
+
+    input[type="file"] {
+      padding: 4px;
+    }
+
+    button {
+      margin-top: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      background: #3b82f6;
+      color: white;
+      transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.1s ease;
+    }
+
+    button:hover {
+      background: #2563eb;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.6);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+    }
+
+    .status.ok {
+      color: #22c55e;
+    }
+
+    .status.err {
+      color: #f97373;
+    }
+
+    .result-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+
+    .result-table th,
+    .result-table td {
+      border: 1px solid #4b5563;
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    .result-table th {
+      background: #111827;
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: #374151;
+      color: #e5e7eb;
+    }
+
+    .emotion-tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #111827;
+      background: #fbbf24;
+    }
+
+    .header {
+      margin-bottom: 24px;
+    }
+
+    .small {
+      font-size: 0.85rem;
+      color: #9ca3af;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #111827;
+      border: 1px solid #374151;
+      font-size: 0.8rem;
+      margin-right: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Voice Intelligence System</h1>
+  </div>
+
+  <!-- Add Speaker -->
+  <div class="card">
+    <h2>Phase 1：Add Speaker</h2>
+
+    <label for="speakerName">speaker name</label>
+    <input type="text" id="speakerName" placeholder="e.g., Kevin / Alice" />
+
+    <label for="speakerFile">speaker audio (wav / mp3 / flac / m4a / ogg)</label>
+    <input type="file" id="speakerFile" accept="audio/*" />
+
+    <button id="btnAddSpeaker">Upload and Add Speaker</button>
+    <div id="addSpeakerStatus" class="status"></div>
+  </div>
+
+  <!-- Analyze Single Audio -->
+  <div class="card">
+    <h2>Phase 2：Analyze Single Audio</h2>
+
+    <label for="analyzeFile">audio file  (wav / mp3 / flac / m4a / ogg)</label>
+    <input type="file" id="analyzeFile" accept="audio/*" />
+
+    <button id="btnAnalyze">Upload and Analyze Audio</button>
+    <div id="analyzeStatus" class="status"></div>
+
+    <div id="analyzeResult"></div>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:8000"; // 如果你換 port / domain，改這裡即可
+
+    // --------- Add Speaker ---------
+    const btnAddSpeaker = document.getElementById("btnAddSpeaker");
+    const addSpeakerStatus = document.getElementById("addSpeakerStatus");
+
+    btnAddSpeaker.addEventListener("click", async () => {
+      const speakerName = document.getElementById("speakerName").value.trim();
+      const speakerFile = document.getElementById("speakerFile").files[0];
+
+      addSpeakerStatus.textContent = "";
+      addSpeakerStatus.className = "status";
+
+      if (!speakerName) {
+        addSpeakerStatus.textContent = "Please enter a speaker name.";
+        addSpeakerStatus.classList.add("err");
+        return;
+      }
+      if (!speakerFile) {
+        addSpeakerStatus.textContent = "Please select an audio file.";
+        addSpeakerStatus.classList.add("err");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("speaker_name", speakerName);
+      formData.append("audio", speakerFile);
+      // 沒有 checkbox 了：固定不重訓模型
+      formData.append("retrain_speaker_model", "true");
+
+      btnAddSpeaker.disabled = true;
+      btnAddSpeaker.textContent = "Uploading...";
+      try {
+        const resp = await fetch(API_BASE + "/mode2/add-speaker", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!resp.ok) {
+          const text = await resp.text();
+          throw new Error(text || ("HTTP " + resp.status));
+        }
+// `Saved file path: ${data.saved_file_path}\n` +
+//           `Model retrained: ${data.retrained ? "Yes" : "No"}`;
+        const data = await resp.json();
+        addSpeakerStatus.textContent =
+          `✅ Successfully added: ${data.speaker_name}\n` 
+          
+        addSpeakerStatus.classList.add("ok");
+      } catch (err) {
+        console.error(err);
+        addSpeakerStatus.textContent = "❌ Error occurred:\n" + err;
+        addSpeakerStatus.classList.add("err");
+      } finally {
+        btnAddSpeaker.disabled = false;
+        btnAddSpeaker.textContent = "Upload and Add Speaker";
+      }
+    });
+
+    // --------- Analyze Single Audio ---------
+    const btnAnalyze = document.getElementById("btnAnalyze");
+    const analyzeStatus = document.getElementById("analyzeStatus");
+    const analyzeResult = document.getElementById("analyzeResult");
+
+    btnAnalyze.addEventListener("click", async () => {
+      const analyzeFile = document.getElementById("analyzeFile").files[0];
+
+      analyzeStatus.textContent = "";
+      analyzeStatus.className = "status";
+      analyzeResult.innerHTML = "";
+
+      if (!analyzeFile) {
+        analyzeStatus.textContent = "Please select an audio file to analyze.";
+        analyzeStatus.classList.add("err");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("audio", analyzeFile);
+      // 沒有 checkbox 了：固定 save_unknown=true, force_reload_models=false
+      formData.append("save_unknown", "true");
+      formData.append("force_reload_models", "false");
+
+      btnAnalyze.disabled = true;
+      btnAnalyze.textContent = "Analyzing...";
+      try {
+        const resp = await fetch(API_BASE + "/mode2/analyze-single", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!resp.ok) {
+          const text = await resp.text();
+          throw new Error(text || ("HTTP " + resp.status));
+        }
+
+        const data = await resp.json(); // { segments: [...] }
+
+        const segments = data.segments || [];
+        if (!segments.length) {
+          analyzeStatus.textContent = "✅ Analysis completed, but no segments were detected.";
+          analyzeStatus.classList.add("ok");
+          return;
+        }
+
+        analyzeStatus.textContent = `✅ Analysis completed, with ${segments.length} segments.`;
+        analyzeStatus.classList.add("ok");
+
+        // 建立結果表格
+        let html = `
+          <table class="result-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Speaker</th>
+                <th>Time (s)</th>
+                <th>Text</th>
+                <th>Emotion</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        segments.forEach((seg, idx) => {
+          const speaker = seg.speaker || "Unknown";
+          const start = typeof seg.start === "number" ? seg.start.toFixed(2) : seg.start;
+          const end = typeof seg.end === "number" ? seg.end.toFixed(2) : seg.end;
+          const text = seg.text || "";
+          const emotion = seg.emotion || "-";
+          const conf = typeof seg.emotion_conf === "number"
+            ? (seg.emotion_conf * 100).toFixed(1) + "%"
+            : null;
+
+          html += `
+            <tr>
+              <td>${idx + 1}</td>
+              <td><span class="badge">${speaker}</span></td>
+              <td>${start} – ${end}</td>
+              <td>${text}</td>
+              <td>
+                ${emotion !== "-" ? `<span class="emotion-tag">${emotion}</span>` : "-"}
+                ${conf ? `<span class="small" style="margin-left:4px;">(${conf})</span>` : ""}
+              </td>
+            </tr>
+          `;
+        });
+
+        html += `</tbody></table>`;
+        analyzeResult.innerHTML = html;
+      } catch (err) {
+        console.error(err);
+        analyzeStatus.textContent = "❌ Error occurred:\n" + err;
+        analyzeStatus.classList.add("err");
+      } finally {
+        btnAnalyze.disabled = false;
+        btnAnalyze.textContent = "Upload and Analyze Audio";
+      }
+    });
+  </script>
+</body>
+</html>
